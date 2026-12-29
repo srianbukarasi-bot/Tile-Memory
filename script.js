@@ -5,10 +5,10 @@ const SYMBOLS = [
 ];
 
 const DIFFICULTIES = {
-  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, trapRatio: 0.4, previewMs: 3000 },
-  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, trapRatio: 0.62, previewMs: 2200 },
-  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, trapRatio: 0.68, previewMs: 2000 },
-  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, trapRatio: 0.72, previewMs: 1800 }
+  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, trapRatio: 0.4, previewMs: 3000, timeLimit: null },
+  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, trapRatio: 0.62, previewMs: 2200, timeLimit: 45 },
+  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, trapRatio: 0.68, previewMs: 2000, timeLimit: 55 },
+  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, trapRatio: 0.72, previewMs: 1800, timeLimit: 65 }
 };
 
 const mainMenuEl = document.getElementById("main-menu");
@@ -137,8 +137,14 @@ function formatTime(totalSeconds) {
 function startTimer() {
   if (isTrainingMode || timerId !== null) return;
   timerId = setInterval(() => {
-    secondsElapsed += 1;
-    timerEl.textContent = formatTime(secondsElapsed);
+    if (secondsElapsed > 0) {
+      secondsElapsed -= 1;
+      timerEl.textContent = formatTime(secondsElapsed);
+    }
+    if (secondsElapsed <= 0) {
+      stopTimer();
+      handleGameOver("Time's up! You ran out of time before reaching the GOAL.");
+    }
   }, 1000);
 }
 
@@ -672,9 +678,9 @@ function handleWin() {
   if (isTrainingMode) {
     winSummary.textContent = `Great job completing Level 1 in ${moves} moves! Level 2 is now unlocked.`;
   } else if (hasNextLevel) {
-    winSummary.textContent = `You reached the goal in ${moves} moves and ${formatTime(secondsElapsed)}. Next level unlocked!`;
+    winSummary.textContent = `You reached the goal in ${moves} moves with ${formatTime(secondsElapsed)} left. Next level unlocked!`;
   } else {
-    winSummary.textContent = `Congratulations! You beat the final level in ${moves} moves and ${formatTime(secondsElapsed)}.`;
+    winSummary.textContent = `Congratulations! You beat the final level in ${moves} moves with ${formatTime(secondsElapsed)} left.`;
   }
   winModal.classList.remove("hidden");
 }
@@ -763,10 +769,16 @@ function clearPreviewTimer() {
   }
 }
 
-function handleGameOver() {
+function handleGameOver(customMessage) {
   stopTimer();
-  const safeSteps = tiles.filter((t) => t.visited && t.kind === "safe").length;
-  gameOverSummary.textContent = `You stepped on a trap after reaching ${safeSteps} safe tile${safeSteps === 1 ? "" : "s"}. Watch the preview carefully and try again!`;
+  clearBlockerTimers();
+  isHandlingTrap = true;
+  if (customMessage) {
+    gameOverSummary.textContent = customMessage;
+  } else {
+    const safeSteps = tiles.filter((t) => t.visited && t.kind === "safe").length;
+    gameOverSummary.textContent = `You stepped on a trap after reaching ${safeSteps} safe tile${safeSteps === 1 ? "" : "s"}. Watch the preview carefully and try again!`;
+  }
   gameOverModal.classList.remove("hidden");
 }
 
@@ -926,6 +938,7 @@ function initGame() {
   cols = config.cols;
   rows = config.rows;
   isTrainingMode = Boolean(config.isTraining);
+  secondsElapsed = isTrainingMode ? 0 : config.timeLimit || 45;
   totalPairs = Math.floor((cols * rows) / 2);
 
   const selectedSymbols = shuffle(SYMBOLS).slice(0, totalPairs);
@@ -962,6 +975,10 @@ function initGame() {
     lockBoard = false;
     previewTimerId = null;
     startBlockerMovement();
+    if (!isTrainingMode) {
+      gameStarted = true;
+      startTimer();
+    }
     renderBoard();
     canvas.focus({ preventScroll: true });
   }, config.previewMs || 2500);
