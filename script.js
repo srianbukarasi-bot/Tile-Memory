@@ -17,6 +17,8 @@ const playBtn = document.getElementById("play-btn");
 const levelsBtn = document.getElementById("levels-btn");
 const howToPlayBtn = document.getElementById("how-to-play-btn");
 const selectedLevelLabel = document.getElementById("selected-level-label");
+const musicToggleBtn = document.getElementById("music-toggle-btn");
+const sfxToggleBtn = document.getElementById("sfx-toggle-btn");
 const menuBtn = document.getElementById("menu-btn");
 
 const levelsModal = document.getElementById("levels-modal");
@@ -46,6 +48,136 @@ const gameOverModal = document.getElementById("game-over-modal");
 const gameOverSummary = document.getElementById("game-over-summary");
 const retryBtn = document.getElementById("retry-btn");
 const gameOverMenuBtn = document.getElementById("game-over-menu-btn");
+// Clean, zero-dependency Web Audio engine for gentle puzzle music & SFX
+const SoundEngine = (() => {
+  let audioCtx = null;
+  let musicEnabled = true;
+  let sfxEnabled = true;
+  let musicTimer = null;
+  let noteStep = 0;
+  // Soft pentatonic puzzle melody (Hz)
+  const melody = [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66];
+
+  function ensureContext() {
+    if (!audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      audioCtx = new AudioCtx();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0) {
+    const ctxAudio = ensureContext();
+    if (!ctxAudio) return;
+    const now = ctxAudio.currentTime + delay;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function startMusic() {
+    if (!musicEnabled || musicTimer !== null) return;
+    ensureContext();
+    musicTimer = setInterval(() => {
+      if (!musicEnabled || document.hidden) return;
+      const freq = melody[noteStep % melody.length];
+      noteStep += 1;
+      playTone(freq, 0.55, "sine", 0.025);
+    }, 650);
+  }
+
+  function stopMusic() {
+    if (musicTimer !== null) {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+  }
+
+  function playClick() {
+    if (!sfxEnabled) return;
+    playTone(520, 0.07, "triangle", 0.06);
+  }
+
+  function playSafeMove() {
+    if (!sfxEnabled) return;
+    playTone(440, 0.1, "sine", 0.065);
+    playTone(554.37, 0.12, "sine", 0.05, 0.05);
+  }
+
+  function playTrap() {
+    if (!sfxEnabled) return;
+    playTone(220, 0.22, "sawtooth", 0.06);
+    playTone(164.81, 0.3, "sawtooth", 0.055, 0.09);
+  }
+
+  function playWin() {
+    if (!sfxEnabled) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      playTone(freq, 0.24, "triangle", 0.07, i * 0.1);
+    });
+  }
+
+  function playLose() {
+    if (!sfxEnabled) return;
+    [330, 293.66, 246.94, 196].forEach((freq, i) => {
+      playTone(freq, 0.22, "sine", 0.065, i * 0.12);
+    });
+  }
+
+  function toggleMusic() {
+    musicEnabled = !musicEnabled;
+    if (musicEnabled) startMusic();
+    else stopMusic();
+    return musicEnabled;
+  }
+
+  function toggleSfx() {
+    sfxEnabled = !sfxEnabled;
+    if (sfxEnabled) playClick();
+    return sfxEnabled;
+  }
+
+  return { startMusic, stopMusic, playClick, playSafeMove, playTrap, playWin, playLose, toggleMusic, toggleSfx };
+})();
+
+function updateAudioButtons() {
+  if (musicToggleBtn) musicToggleBtn.textContent = musicToggleBtn.textContent.startsWith("Music") ? `Music: ${musicToggleBtn.dataset.muted === "true" ? "Off" : "On"}` : "Music: On";
+}
+
+if (musicToggleBtn) {
+  musicToggleBtn.addEventListener("click", () => {
+    const enabled = SoundEngine.toggleMusic();
+    musicToggleBtn.textContent = `Music: ${enabled ? "On" : "Off"}`;
+  });
+}
+
+if (sfxToggleBtn) {
+  sfxToggleBtn.addEventListener("click", () => {
+    const enabled = SoundEngine.toggleSfx();
+    sfxToggleBtn.textContent = `SFX: ${enabled ? "On" : "Off"}`;
+  });
+}
+
+// Play a subtle click sound for UI buttons without overlapping music
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest("button");
+  if (!btn || btn === sfxToggleBtn || btn === musicToggleBtn) return;
+  SoundEngine.startMusic();
+  SoundEngine.playClick();
+});
+
 const LEVEL_ORDER = ["3x3", "4x4", "5x4", "6x4"];
 const STORAGE_KEY = "tile_memory_unlocked_level";
 let unlockedLevelIndex = loadUnlockedLevelIndex();
@@ -216,6 +348,7 @@ function onPlayerEnterTile(index) {
     tile.flipped = true;
     stopTimer();
     setHudStatus("Trap!");
+    SoundEngine.playTrap();
     renderBoard();
 
     trapResetTimerId = setTimeout(() => {
@@ -230,6 +363,7 @@ function onPlayerEnterTile(index) {
     tile.visited = true;
     score += 10;
     updateStats();
+    SoundEngine.playSafeMove();
   }
   renderBoard();
 
@@ -690,6 +824,7 @@ function handleWin() {
   score += levelBonus + timeBonus;
   updateStats();
   setHudStatus("Victory!");
+  SoundEngine.playWin();
 
   if (hasNextLevel) {
     saveUnlockedLevelIndex(currentIdx + 1);
@@ -804,6 +939,7 @@ function handleGameOver(customMessage) {
     const safeSteps = tiles.filter((t) => t.visited && t.kind === "safe").length;
     gameOverSummary.textContent = `You stepped on a trap after reaching ${safeSteps} safe tile${safeSteps === 1 ? "" : "s"}. Watch the preview carefully and try again!`;
   }
+  SoundEngine.playLose();
   gameOverModal.classList.remove("hidden");
 }
 
