@@ -37,7 +37,9 @@ const restartBtn = document.getElementById("restart-btn");
 const winModal = document.getElementById("win-modal");
 const winSummary = document.getElementById("win-summary");
 const playAgainBtn = document.getElementById("play-again-btn");
+const nextLevelBtn = document.getElementById("next-level-btn");
 const winMenuBtn = document.getElementById("win-menu-btn");
+const LEVEL_ORDER = ["3x3", "4x4", "5x4", "6x4"];
 
 let tiles = [];
 let cols = 4;
@@ -579,6 +581,10 @@ function checkForMatch() {
 
 function handleWin() {
   stopTimer();
+  const currentIdx = LEVEL_ORDER.indexOf(difficultyEl.value);
+  const hasNextLevel = currentIdx !== -1 && currentIdx < LEVEL_ORDER.length - 1;
+  nextLevelBtn.classList.toggle("hidden", !hasNextLevel);
+
   if (isTrainingMode) {
     winSummary.textContent = `Great job completing the Training Stage in ${moves} moves! Ready for Level 2?`;
   } else {
@@ -728,6 +734,7 @@ function initGame() {
     lockBoard = false;
     previewTimerId = null;
     renderBoard();
+    canvas.focus({ preventScroll: true });
   }, config.previewMs || 2500);
 }
 
@@ -803,5 +810,12 @@ difficultyEl.addEventListener("change", () => {
 });
 restartBtn.addEventListener("click", initGame);
 playAgainBtn.addEventListener("click", initGame);
+nextLevelBtn.addEventListener("click", () => {
+  const currentIdx = LEVEL_ORDER.indexOf(difficultyEl.value);
+  if (currentIdx !== -1 && currentIdx < LEVEL_ORDER.length - 1) {
+    setLevel(LEVEL_ORDER[currentIdx + 1]);
+    initGame();
+  }
+});
 
 setLevel("3x3");
