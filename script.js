@@ -5,10 +5,10 @@ const SYMBOLS = [
 ];
 
 const DIFFICULTIES = {
-  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, previewMs: 3000 },
-  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, previewMs: 2500 },
-  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, previewMs: 2200 },
-  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, previewMs: 2000 }
+  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, trapRatio: 0.4, previewMs: 3000 },
+  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, trapRatio: 0.62, previewMs: 2200 },
+  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, trapRatio: 0.68, previewMs: 2000 },
+  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, trapRatio: 0.72, previewMs: 1800 }
 };
 
 const mainMenuEl = document.getElementById("main-menu");
@@ -696,7 +696,7 @@ function hasValidPath(tileList, gridCols, gridRows, start, goal) {
   return false;
 }
 
-function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal, maxTraps) {
+function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal, maxTraps, trapRatio = 0.45) {
   const guaranteedPath = generateSafePath(gridCols, gridRows);
   const candidates = [];
 
@@ -707,7 +707,7 @@ function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal, maxTr
     }
   }
 
-  const computedTraps = Math.max(2, Math.floor(candidates.length * 0.45));
+  const computedTraps = Math.max(2, Math.floor(candidates.length * trapRatio));
   const targetTraps = typeof maxTraps === "number" ? Math.min(maxTraps, computedTraps) : computedTraps;
   const shuffledCandidates = shuffle(candidates);
 
@@ -781,7 +781,7 @@ function initGame() {
   destIndex = tiles.length - 1;
   playerIndex = startIndex;
   tiles[startIndex].visited = true;
-  assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex, config.maxTraps);
+  assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex, config.maxTraps, config.trapRatio);
 
   updateStats();
   resizeCanvas();
