@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tile Memory</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>Tile Memory</h1>
+      <p class="subtitle">Flip two tiles to find every matching pair.</p>
+    </header>
+
+    <section class="controls" aria-label="Game controls">
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">Moves</span>
+          <span class="stat-value" id="moves">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Matches</span>
+          <span class="stat-value" id="matches">0 / 8</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Time</span>
+          <span class="stat-value" id="timer">00:00</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <label class="difficulty-label" for="difficulty">Grid</label>
+        <select id="difficulty" aria-label="Select grid difficulty">
+          <option value="4x4" selected>Easy (4×4)</option>
+          <option value="5x4">Medium (5×4)</option>
+          <option value="6x4">Hard (6×4)</option>
+        </select>
+        <button id="restart-btn" type="button">Restart</button>
+      </div>
+    </section>
+
+    <main>
+      <div id="board" class="board" role="grid" aria-label="Memory tile board"></div>
+    </main>
+  </div>
+
+  <div id="win-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="modal-card">
+      <h2 id="win-title">You Won!</h2>
+      <p class="modal-summary" id="win-summary"></p>
+      <button id="play-again-btn" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
