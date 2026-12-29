@@ -296,6 +296,13 @@ function renderBoard() {
       ctx.lineWidth = 2;
       ctx.strokeStyle = tile.kind === "trap" ? "#f43f5e" : "#cbd5e1";
       ctx.stroke();
+    } else if (tile.visited && tile.kind === "safe") {
+      ctx.fillStyle = "#d1fae5";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#10b981";
+      ctx.stroke();
     } else {
       const grad = ctx.createLinearGradient(x, y, x + tileSize, y + tileSize);
       if (index === hoveredIndex && !lockBoard) {
@@ -353,10 +360,28 @@ function renderBoard() {
     } else if (index === destIndex) {
       ctx.font = `${Math.floor(tileSize * 0.42)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       ctx.fillText("🏁", centerX, centerY - tileSize * 0.07);
+    } else if (tile.visited && tile.kind === "safe" && index !== playerIndex) {
+      ctx.fillStyle = "#059669";
+      ctx.font = `800 ${Math.floor(tileSize * 0.38)}px system-ui, sans-serif`;
+      ctx.fillText("✓", centerX, centerY + 1);
     } else if (index !== playerIndex) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
       ctx.font = `700 ${Math.floor(tileSize * 0.34)}px system-ui, sans-serif`;
       ctx.fillText("?", centerX, centerY + 1);
+    }
+
+    // Small corner checkmark badge for crossed safe tiles even when flipped or occupied
+    if (!isPreviewing && tile.visited && tile.kind === "safe" && index !== startIndex && index !== destIndex && (tile.flipped || tile.matched || index === playerIndex)) {
+      const checkR = Math.max(8, Math.floor(tileSize * 0.12));
+      const cx = x + checkR + 5;
+      const cy = y + checkR + 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, checkR, 0, Math.PI * 2);
+      ctx.fillStyle = "#059669";
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 ${Math.max(9, Math.floor(checkR * 1.25))}px system-ui, sans-serif`;
+      ctx.fillText("✓", cx, cy + 0.5);
     }
 
     // Aligned bottom badge for Start, Goal, revealed Trap tiles, and Preview phase
@@ -670,6 +695,7 @@ function initGame() {
   tiles = deck.map((symbol) => ({
     symbol,
     kind: "safe",
+    visited: false,
     flipped: false,
     matched: false,
     x: 0,
@@ -679,6 +705,7 @@ function initGame() {
   startIndex = 0;
   destIndex = tiles.length - 1;
   playerIndex = startIndex;
+  tiles[startIndex].visited = true;
   assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex);
 
   updateStats();
