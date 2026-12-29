@@ -29,6 +29,8 @@ const closeHowBtn = document.getElementById("close-how-btn");
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const boardContainer = document.querySelector(".board-container");
+const hudLevelEl = document.getElementById("hud-level");
+const hudStatusEl = document.getElementById("hud-status");
 const scoreEl = document.getElementById("score");
 const movesEl = document.getElementById("moves");
 const matchesEl = document.getElementById("matches");
@@ -157,11 +159,17 @@ function stopTimer() {
   }
 }
 
+function setHudStatus(text) {
+  if (hudStatusEl) hudStatusEl.textContent = text;
+}
+
 function updateStats() {
-  scoreEl.textContent = String(score);
-  movesEl.textContent = String(moves);
-  matchesEl.textContent = `${matches} / ${totalPairs}`;
-  timerEl.textContent = isTrainingMode ? "Relaxed" : formatTime(secondsElapsed);
+  const currentIdx = LEVEL_ORDER.indexOf(difficultyEl.value);
+  if (hudLevelEl) hudLevelEl.textContent = String(currentIdx >= 0 ? currentIdx + 1 : 1);
+  if (scoreEl) scoreEl.textContent = String(score);
+  if (movesEl) movesEl.textContent = String(moves);
+  if (matchesEl) matchesEl.textContent = `${matches} / ${totalPairs}`;
+  if (timerEl) timerEl.textContent = isTrainingMode ? "Relaxed" : formatTime(secondsElapsed);
 }
 
 function drawRoundedRect(x, y, width, height, radius) {
@@ -207,6 +215,7 @@ function onPlayerEnterTile(index) {
     isHandlingTrap = true;
     tile.flipped = true;
     stopTimer();
+    setHudStatus("Trap!");
     renderBoard();
 
     trapResetTimerId = setTimeout(() => {
@@ -680,6 +689,7 @@ function handleWin() {
   const timeBonus = isTrainingMode ? 0 : secondsElapsed * 2;
   score += levelBonus + timeBonus;
   updateStats();
+  setHudStatus("Victory!");
 
   if (hasNextLevel) {
     saveUnlockedLevelIndex(currentIdx + 1);
@@ -787,8 +797,10 @@ function handleGameOver(customMessage) {
   clearBlockerTimers();
   isHandlingTrap = true;
   if (customMessage) {
+    setHudStatus("Time's Up");
     gameOverSummary.textContent = customMessage;
   } else {
+    setHudStatus("Game Over");
     const safeSteps = tiles.filter((t) => t.visited && t.kind === "safe").length;
     gameOverSummary.textContent = `You stepped on a trap after reaching ${safeSteps} safe tile${safeSteps === 1 ? "" : "s"}. Watch the preview carefully and try again!`;
   }
@@ -978,6 +990,7 @@ function initGame() {
   assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex, config.maxTraps, config.trapRatio);
 
   updateStats();
+  setHudStatus("Memorize...");
   resizeCanvas();
 
   const blockerCount = typeof config.blockerCount === "number" ? config.blockerCount : 0;
@@ -993,6 +1006,7 @@ function initGame() {
       gameStarted = true;
       startTimer();
     }
+    setHudStatus("Active");
     renderBoard();
     canvas.focus({ preventScroll: true });
   }, config.previewMs || 2500);
