@@ -57,6 +57,9 @@ let focusedIndex = -1;
 let startIndex = 0;
 let destIndex = 0;
 let playerIndex = 0;
+let playerDrawX = null;
+let playerDrawY = null;
+let playerAnimFrameId = null;
 let isPreviewing = false;
 let previewTimerId = null;
 
@@ -108,6 +111,57 @@ function drawRoundedRect(x, y, width, height, radius) {
   ctx.lineTo(x, y + radius);
   ctx.quadraticCurveTo(x, y, x + radius, y);
   ctx.closePath();
+}
+
+function getPlayerTargetPosition(index) {
+  const tile = tiles[index];
+  if (!tile) return { x: 0, y: 0 };
+  const pr = Math.max(9, Math.floor(tileSize * 0.17));
+  const centerX = tile.x + tileSize / 2;
+  const centerY = tile.y + tileSize / 2;
+  const isLandmark = index === startIndex || index === destIndex;
+  return {
+    x: isLandmark ? tile.x + tileSize - pr - 6 : centerX,
+    y: isLandmark ? tile.y + pr + 6 : centerY - (tile.flipped || tile.matched ? tileSize * 0.22 : 0)
+  };
+}
+
+function animatePlayerToTarget() {
+  if (playerAnimFrameId !== null) return;
+
+  function step() {
+    const target = getPlayerTargetPosition(playerIndex);
+    if (playerDrawX === null || playerDrawY === null) {
+      playerDrawX = target.x;
+      playerDrawY = target.y;
+    }
+
+    const dx = target.x - playerDrawX;
+    const dy = target.y - playerDrawY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 0.75) {
+      playerDrawX = target.x;
+      playerDrawY = target.y;
+      playerAnimFrameId = null;
+      renderBoard();
+      return;
+    }
+
+    playerDrawX += dx * 0.28;
+    playerDrawY += dy * 0.28;
+    renderBoard();
+    playerAnimFrameId = requestAnimationFrame(step);
+  }
+
+  playerAnimFrameId = requestAnimationFrame(step);
+}
+
+function stopPlayerAnimation() {
+  if (playerAnimFrameId !== null) {
+    cancelAnimationFrame(playerAnimFrameId);
+    playerAnimFrameId = null;
+  }
 }
 
 function resizeCanvas() {
@@ -276,40 +330,48 @@ function renderBoard() {
       ctx.fillText(label, centerX, badgeY + badgeH / 2 + 0.5);
     }
 
-    // Simple, friendly player character drawn centered on its current tile
-    if (index === playerIndex) {
-      const pr = Math.max(9, Math.floor(tileSize * 0.17));
-      const px = index === startIndex || index === destIndex ? x + tileSize - pr - 6 : centerX;
-      const py = index === startIndex || index === destIndex ? y + pr + 6 : centerY - (tile.flipped || tile.matched ? tileSize * 0.22 : 0);
-
-      // Character shadow
-      ctx.beginPath();
-      ctx.ellipse(px, py + pr * 0.85, pr * 0.72, pr * 0.28, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
-      ctx.fill();
-
-      // Character body
-      ctx.beginPath();
-      ctx.arc(px, py, pr, 0, Math.PI * 2);
-      ctx.fillStyle = "#4f46e5";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffffff";
-      ctx.stroke();
-
-      // Friendly eyes
-      const eyeOffsetX = pr * 0.32;
-      const eyeOffsetY = -pr * 0.12;
-      const eyeR = Math.max(1.5, pr * 0.15);
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(px - eyeOffsetX, py + eyeOffsetY, eyeR, 0, Math.PI * 2);
-      ctx.arc(px + eyeOffsetX, py + eyeOffsetY, eyeR, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     ctx.restore();
   });
+
+  // Draw the player character last so it smoothly glides above tiles
+  if (tiles[playerIndex]) {
+    const target = getPlayerTargetPosition(playerIndex);
+    if (playerDrawX === null || playerDrawY === null) {
+      playerDrawX = target.x;
+      playerDrawY = target.y;
+    }
+
+    const pr = Math.max(9, Math.floor(tileSize * 0.17));
+    const px = playerDrawX;
+    const py = playerDrawY;
+
+    ctx.save();
+    // Character shadow
+    ctx.beginPath();
+    ctx.ellipse(px, py + pr * 0.85, pr * 0.72, pr * 0.28, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
+    ctx.fill();
+
+    // Character body
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fillStyle = "#4f46e5";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    // Friendly eyes
+    const eyeOffsetX = pr * 0.32;
+    const eyeOffsetY = -pr * 0.12;
+    const eyeR = Math.max(1.5, pr * 0.15);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(px - eyeOffsetX, py + eyeOffsetY, eyeR, 0, Math.PI * 2);
+    ctx.arc(px + eyeOffsetX, py + eyeOffsetY, eyeR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function getTileIndexAt(clientX, clientY) {
@@ -331,6 +393,7 @@ function handleCanvasClick(event) {
   if (index === -1) return;
   focusedIndex = index;
   playerIndex = index;
+  animatePlayerToTarget();
   handleTileClick(tiles[index]);
 }
 
@@ -344,34 +407,38 @@ function handleCanvasKeyDown(event) {
 
   if (focusedIndex === -1) {
     focusedIndex = 0;
-    renderBoard();
+    playerIndex = 0;
+    animatePlayerToTarget();
     if (key === "Enter" || key === " ") {
       handleTileClick(tiles[focusedIndex]);
     }
     return;
   }
 
-  let row = Math.floor(focusedIndex / cols);
-  let col = focusedIndex % cols;
+  let row = Math.floor(playerIndex / cols);
+  let col = playerIndex % cols;
 
   if (key === "ArrowRight" || key === "d" || key === "D") {
-    col = (col + 1) % cols;
+    col = Math.min(cols - 1, col + 1);
   } else if (key === "ArrowLeft" || key === "a" || key === "A") {
-    col = (col - 1 + cols) % cols;
+    col = Math.max(0, col - 1);
   } else if (key === "ArrowDown" || key === "s" || key === "S") {
-    row = (row + 1) % rows;
+    row = Math.min(rows - 1, row + 1);
   } else if (key === "ArrowUp" || key === "w" || key === "W") {
-    row = (row - 1 + rows) % rows;
+    row = Math.max(0, row - 1);
   } else if (key === "Enter" || key === " ") {
-    handleTileClick(tiles[focusedIndex]);
+    handleTileClick(tiles[playerIndex]);
     return;
   } else {
     return;
   }
 
-  focusedIndex = row * cols + col;
-  playerIndex = focusedIndex;
-  renderBoard();
+  const nextIndex = row * cols + col;
+  if (nextIndex !== playerIndex) {
+    playerIndex = nextIndex;
+    focusedIndex = nextIndex;
+    animatePlayerToTarget();
+  }
 }
 
 function handleCanvasMove(event) {
@@ -523,11 +590,14 @@ function clearPreviewTimer() {
 function initGame() {
   stopTimer();
   clearPreviewTimer();
+  stopPlayerAnimation();
   flippedTiles = [];
   isPreviewing = true;
   lockBoard = true;
   hoveredIndex = -1;
   focusedIndex = 0;
+  playerDrawX = null;
+  playerDrawY = null;
   moves = 0;
   matches = 0;
   secondsElapsed = 0;
