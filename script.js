@@ -62,6 +62,9 @@ let playerDrawY = null;
 let playerAnimFrameId = null;
 let isPreviewing = false;
 let previewTimerId = null;
+let trapResetTimerId = null;
+let pendingEntryIndex = -1;
+let isHandlingTrap = false;
 
 function shuffle(array) {
   const copy = [...array];
@@ -126,6 +129,44 @@ function getPlayerTargetPosition(index) {
   };
 }
 
+function clearTrapResetTimer() {
+  if (trapResetTimerId !== null) {
+    clearTimeout(trapResetTimerId);
+    trapResetTimerId = null;
+  }
+}
+
+function onPlayerEnterTile(index) {
+  if (isPreviewing || isHandlingTrap) return;
+  const tile = tiles[index];
+  if (!tile) return;
+
+  if (tile.kind === "trap") {
+    isHandlingTrap = true;
+    tile.flipped = true;
+    renderBoard();
+
+    trapResetTimerId = setTimeout(() => {
+      trapResetTimerId = null;
+      tile.flipped = false;
+      playerIndex = startIndex;
+      focusedIndex = startIndex;
+      isHandlingTrap = false;
+      animatePlayerToTarget();
+      renderBoard();
+    }, 650);
+    return;
+  }
+
+  // Safe tile entered
+  tile.visited = true;
+  renderBoard();
+
+  if (index === destIndex) {
+    handleWin();
+  }
+}
+
 function animatePlayerToTarget() {
   if (playerAnimFrameId !== null) return;
 
@@ -145,6 +186,12 @@ function animatePlayerToTarget() {
       playerDrawY = target.y;
       playerAnimFrameId = null;
       renderBoard();
+
+      if (pendingEntryIndex === playerIndex) {
+        const entered = pendingEntryIndex;
+        pendingEntryIndex = -1;
+        onPlayerEnterTile(entered);
+      }
       return;
     }
 
@@ -389,16 +436,20 @@ function getTileIndexAt(clientX, clientY) {
 }
 
 function handleCanvasClick(event) {
+  if (isPreviewing || isHandlingTrap) return;
   const index = getTileIndexAt(event.clientX, event.clientY);
   if (index === -1) return;
   focusedIndex = index;
-  playerIndex = index;
-  animatePlayerToTarget();
+  if (index !== playerIndex) {
+    playerIndex = index;
+    pendingEntryIndex = index;
+    animatePlayerToTarget();
+  }
   handleTileClick(tiles[index]);
 }
 
 function handleCanvasKeyDown(event) {
-  if (tiles.length === 0) return;
+  if (tiles.length === 0 || isPreviewing || isHandlingTrap) return;
 
   const key = event.key;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(key)) {
@@ -437,6 +488,7 @@ function handleCanvasKeyDown(event) {
   if (nextIndex !== playerIndex) {
     playerIndex = nextIndex;
     focusedIndex = nextIndex;
+    pendingEntryIndex = nextIndex;
     animatePlayerToTarget();
   }
 }
@@ -590,9 +642,12 @@ function clearPreviewTimer() {
 function initGame() {
   stopTimer();
   clearPreviewTimer();
+  clearTrapResetTimer();
   stopPlayerAnimation();
   flippedTiles = [];
   isPreviewing = true;
+  isHandlingTrap = false;
+  pendingEntryIndex = -1;
   lockBoard = true;
   hoveredIndex = -1;
   focusedIndex = 0;
