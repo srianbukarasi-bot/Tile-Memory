@@ -44,6 +44,48 @@ const gameOverSummary = document.getElementById("game-over-summary");
 const retryBtn = document.getElementById("retry-btn");
 const gameOverMenuBtn = document.getElementById("game-over-menu-btn");
 const LEVEL_ORDER = ["3x3", "4x4", "5x4", "6x4"];
+const STORAGE_KEY = "tile_memory_unlocked_level";
+let unlockedLevelIndex = loadUnlockedLevelIndex();
+
+function loadUnlockedLevelIndex() {
+  try {
+    const saved = Number(localStorage.getItem(STORAGE_KEY));
+    if (Number.isInteger(saved) && saved >= 0 && saved < LEVEL_ORDER.length) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 0; // Only Level 1 (index 0) unlocked by default
+}
+
+function saveUnlockedLevelIndex(index) {
+  unlockedLevelIndex = Math.max(unlockedLevelIndex, Math.min(index, LEVEL_ORDER.length - 1));
+  try {
+    localStorage.setItem(STORAGE_KEY, String(unlockedLevelIndex));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function updateLevelLocks() {
+  levelOptions.forEach((btn) => {
+    const idx = LEVEL_ORDER.indexOf(btn.dataset.level);
+    const locked = idx > unlockedLevelIndex;
+    btn.disabled = locked;
+    const meta = btn.querySelector(".level-meta");
+    if (meta) {
+      const baseText = meta.dataset.baseText || meta.textContent;
+      meta.dataset.baseText = baseText;
+      meta.textContent = locked ? "Locked" : baseText;
+    }
+  });
+
+  Array.from(difficultyEl.options).forEach((option) => {
+    const idx = LEVEL_ORDER.indexOf(option.value);
+    option.disabled = idx > unlockedLevelIndex;
+  });
+}
 
 let tiles = [];
 let cols = 4;
@@ -583,12 +625,20 @@ function handleWin() {
   stopTimer();
   const currentIdx = LEVEL_ORDER.indexOf(difficultyEl.value);
   const hasNextLevel = currentIdx !== -1 && currentIdx < LEVEL_ORDER.length - 1;
+
+  if (hasNextLevel) {
+    saveUnlockedLevelIndex(currentIdx + 1);
+    updateLevelLocks();
+  }
+
   nextLevelBtn.classList.toggle("hidden", !hasNextLevel);
 
   if (isTrainingMode) {
-    winSummary.textContent = `Great job completing the Training Stage in ${moves} moves! Ready for Level 2?`;
+    winSummary.textContent = `Great job completing Level 1 in ${moves} moves! Level 2 is now unlocked.`;
+  } else if (hasNextLevel) {
+    winSummary.textContent = `You reached the goal in ${moves} moves and ${formatTime(secondsElapsed)}. Next level unlocked!`;
   } else {
-    winSummary.textContent = `You reached the goal in ${moves} moves and ${formatTime(secondsElapsed)}.`;
+    winSummary.textContent = `Congratulations! You beat the final level in ${moves} moves and ${formatTime(secondsElapsed)}.`;
   }
   winModal.classList.remove("hidden");
 }
@@ -762,7 +812,8 @@ window.addEventListener("resize", () => {
 });
 
 function setLevel(level) {
-  if (!DIFFICULTIES[level]) return;
+  const idx = LEVEL_ORDER.indexOf(level);
+  if (!DIFFICULTIES[level] || idx > unlockedLevelIndex) return;
   difficultyEl.value = level;
   selectedLevelLabel.textContent = DIFFICULTIES[level].label;
   levelOptions.forEach((btn) => {
@@ -831,4 +882,5 @@ nextLevelBtn.addEventListener("click", () => {
   }
 });
 
+updateLevelLocks();
 setLevel("3x3");

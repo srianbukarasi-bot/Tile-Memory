@@ -329,6 +329,13 @@ button:focus-visible,
   border-color: var(--primary);
 }
 
+.level-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: #f1f5f9;
+  border-color: var(--border);
+}
+
 .level-name {
   font-weight: 700;
 }
