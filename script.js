@@ -115,6 +115,9 @@ let trapResetTimerId = null;
 let pendingEntryIndex = -1;
 let isHandlingTrap = false;
 let isTrainingMode = true;
+let blockers = [];
+let blockerIntervalId = null;
+let blockerAnimFrameId = null;
 
 function shuffle(array) {
   const copy = [...array];
@@ -451,6 +454,39 @@ function renderBoard() {
     ctx.restore();
   });
 
+  // Draw moving blockers smoothly above tiles
+  if (blockers.length > 0 && !isPreviewing) {
+    const bSize = Math.max(22, Math.floor(tileSize * 0.56));
+    const bRadius = Math.max(6, Math.floor(bSize * 0.22));
+    blockers.forEach((b) => {
+      const target = getTileCenter(b.index);
+      if (typeof b.drawX !== "number" || typeof b.drawY !== "number") {
+        b.drawX = target.x;
+        b.drawY = target.y;
+      }
+      const bx = b.drawX - bSize / 2;
+      const by = b.drawY - bSize / 2;
+      ctx.save();
+      ctx.shadowColor = "rgba(15, 23, 42, 0.22)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      drawRoundedRect(bx, by, bSize, bSize, bRadius);
+      ctx.fillStyle = "#f97316";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `700 ${Math.floor(bSize * 0.5)}px system-ui, sans-serif`;
+      ctx.fillText("✕", b.drawX, b.drawY + 1);
+      ctx.restore();
+    });
+  }
+
   // Draw the player character last so it smoothly glides above tiles
   if (tiles[playerIndex]) {
     const target = getPlayerTargetPosition(playerIndex);
@@ -509,7 +545,7 @@ function getTileIndexAt(clientX, clientY) {
 function handleCanvasClick(event) {
   if (isPreviewing || isHandlingTrap) return;
   const index = getTileIndexAt(event.clientX, event.clientY);
-  if (index === -1) return;
+  if (index === -1 || isBlocked(index)) return;
   focusedIndex = index;
   if (index !== playerIndex) {
     playerIndex = index;
@@ -556,7 +592,7 @@ function handleCanvasKeyDown(event) {
   }
 
   const nextIndex = row * cols + col;
-  if (nextIndex !== playerIndex) {
+  if (nextIndex !== playerIndex && !isBlocked(nextIndex)) {
     playerIndex = nextIndex;
     focusedIndex = nextIndex;
     pendingEntryIndex = nextIndex;
@@ -734,10 +770,141 @@ function handleGameOver() {
   gameOverModal.classList.remove("hidden");
 }
 
+function isBlocked(index) {
+  return blockers.some((b) => b.index === index);
+}
+
+function getTileCenter(index) {
+  const tile = tiles[index];
+  if (!tile) return { x: 0, y: 0 };
+  return { x: tile.x + tileSize / 2, y: tile.y + tileSize / 2 };
+}
+
+function clearBlockerTimers() {
+  if (blockerIntervalId !== null) {
+    clearInterval(blockerIntervalId);
+    blockerIntervalId = null;
+  }
+  if (blockerAnimFrameId !== null) {
+    cancelAnimationFrame(blockerAnimFrameId);
+    blockerAnimFrameId = null;
+  }
+}
+
+function hasValidPathWithBlockers(tileList, gridCols, gridRows, start, goal, blockedSet) {
+  const queue = [start];
+  const visited = new Set([start]);
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (current === goal) return true;
+
+    for (const next of getNeighbors(current, gridCols, gridRows)) {
+      if (!visited.has(next) && tileList[next].kind !== "trap" && !blockedSet.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+
+  return false;
+}
+
+function spawnBlockers(count) {
+  blockers = [];
+  if (count <= 0) return;
+
+  const candidates = shuffle(
+    tiles
+      .map((_, i) => i)
+      .filter((i) => i !== startIndex && i !== destIndex && tiles[i].kind !== "trap")
+  );
+
+  for (const idx of candidates) {
+    if (blockers.length >= count) break;
+    const nextBlocked = new Set(blockers.map((b) => b.index));
+    nextBlocked.add(idx);
+    if (hasValidPathWithBlockers(tiles, cols, rows, startIndex, destIndex, nextBlocked)) {
+      const center = getTileCenter(idx);
+      blockers.push({ index: idx, drawX: center.x, drawY: center.y });
+    }
+  }
+}
+
+function animateBlockers() {
+  if (blockerAnimFrameId !== null) return;
+
+  function step() {
+    let stillMoving = false;
+
+    blockers.forEach((b) => {
+      const target = getTileCenter(b.index);
+      const dx = target.x - b.drawX;
+      const dy = target.y - b.drawY;
+      if (Math.hypot(dx, dy) > 0.75) {
+        b.drawX += dx * 0.2;
+        b.drawY += dy * 0.2;
+        stillMoving = true;
+      } else {
+        b.drawX = target.x;
+        b.drawY = target.y;
+      }
+    });
+
+    renderBoard();
+
+    if (stillMoving) {
+      blockerAnimFrameId = requestAnimationFrame(step);
+    } else {
+      blockerAnimFrameId = null;
+    }
+  }
+
+  blockerAnimFrameId = requestAnimationFrame(step);
+}
+
+function stepBlockers() {
+  if (isPreviewing || isHandlingTrap || blockers.length === 0) return;
+
+  let moved = false;
+  for (const blocker of blockers) {
+    const neighbors = shuffle(getNeighbors(blocker.index, cols, rows));
+    for (const next of neighbors) {
+      if (
+        next === startIndex ||
+        next === destIndex ||
+        next === playerIndex ||
+        tiles[next].kind === "trap" ||
+        isBlocked(next)
+      ) {
+        continue;
+      }
+
+      const testBlocked = new Set(blockers.map((b) => (b === blocker ? next : b.index)));
+      if (hasValidPathWithBlockers(tiles, cols, rows, startIndex, destIndex, testBlocked)) {
+        blocker.index = next;
+        moved = true;
+        break;
+      }
+    }
+  }
+
+  if (moved) {
+    animateBlockers();
+  }
+}
+
+function startBlockerMovement() {
+  clearBlockerTimers();
+  if (blockers.length === 0) return;
+  blockerIntervalId = setInterval(stepBlockers, 1600);
+}
+
 function initGame() {
   stopTimer();
   clearPreviewTimer();
   clearTrapResetTimer();
+  clearBlockerTimers();
   stopPlayerAnimation();
   flippedTiles = [];
   isPreviewing = true;
@@ -786,11 +953,15 @@ function initGame() {
   updateStats();
   resizeCanvas();
 
+  const blockerCount = isTrainingMode ? 0 : Math.min(2, Math.max(1, Math.floor((cols * rows) / 10)));
+  spawnBlockers(blockerCount);
+
   // Briefly reveal safe and trap tiles, then hide them so the player relies on memory
   previewTimerId = setTimeout(() => {
     isPreviewing = false;
     lockBoard = false;
     previewTimerId = null;
+    startBlockerMovement();
     renderBoard();
     canvas.focus({ preventScroll: true });
   }, config.previewMs || 2500);
@@ -831,6 +1002,7 @@ function showMenu() {
   stopTimer();
   clearPreviewTimer();
   clearTrapResetTimer();
+  clearBlockerTimers();
   isPreviewing = false;
   isHandlingTrap = false;
   winModal.classList.add("hidden");
