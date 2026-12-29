@@ -54,6 +54,9 @@ let timerId = null;
 let gameStarted = false;
 let hoveredIndex = -1;
 let focusedIndex = -1;
+let startIndex = 0;
+let destIndex = 0;
+let playerIndex = 0;
 
 function shuffle(array) {
   const copy = [...array];
@@ -198,6 +201,23 @@ function renderBoard() {
       ctx.stroke();
     }
 
+    // Subtle Start / Goal tile tint & border so both landmarks are clearly visible
+    if (index === startIndex) {
+      drawRoundedRect(x, y, tileSize, tileSize, radius);
+      ctx.fillStyle = tile.flipped || tile.matched ? "rgba(56, 189, 248, 0.14)" : "rgba(56, 189, 248, 0.18)";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#0ea5e9";
+      ctx.stroke();
+    } else if (index === destIndex) {
+      drawRoundedRect(x, y, tileSize, tileSize, radius);
+      ctx.fillStyle = tile.flipped || tile.matched ? "rgba(245, 158, 11, 0.16)" : "rgba(245, 158, 11, 0.2)";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#f59e0b";
+      ctx.stroke();
+    }
+
     // Clear keyboard focus ring around the active tile
     if (index === focusedIndex) {
       drawRoundedRect(x - 3, y - 3, tileSize + 6, tileSize + 6, radius + 3);
@@ -212,12 +232,64 @@ function renderBoard() {
     const centerY = y + tileSize / 2;
 
     if (tile.flipped || tile.matched) {
-      ctx.font = `${Math.floor(tileSize * 0.5)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      ctx.fillText(tile.symbol, centerX, centerY + 2);
-    } else {
+      ctx.font = `${Math.floor(tileSize * 0.46)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.fillText(tile.symbol, centerX, centerY - (index === startIndex || index === destIndex ? tileSize * 0.06 : 0));
+    } else if (index === destIndex) {
+      ctx.font = `${Math.floor(tileSize * 0.42)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.fillText("🏁", centerX, centerY - tileSize * 0.07);
+    } else if (index !== playerIndex) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
       ctx.font = `700 ${Math.floor(tileSize * 0.34)}px system-ui, sans-serif`;
       ctx.fillText("?", centerX, centerY + 1);
+    }
+
+    // Aligned corner/bottom labels for Start and Destination tiles
+    if (index === startIndex || index === destIndex) {
+      const label = index === startIndex ? "START" : "GOAL";
+      const badgeW = Math.min(tileSize - 12, Math.max(38, Math.floor(tileSize * 0.62)));
+      const badgeH = Math.max(14, Math.floor(tileSize * 0.2));
+      const badgeX = centerX - badgeW / 2;
+      const badgeY = y + tileSize - badgeH - 5;
+
+      drawRoundedRect(badgeX, badgeY, badgeW, badgeH, Math.floor(badgeH / 2));
+      ctx.fillStyle = index === startIndex ? "#0284c7" : "#d97706";
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `700 ${Math.max(8, Math.floor(badgeH * 0.62))}px system-ui, sans-serif`;
+      ctx.fillText(label, centerX, badgeY + badgeH / 2 + 0.5);
+    }
+
+    // Simple, friendly player character drawn centered on its current tile
+    if (index === playerIndex) {
+      const pr = Math.max(9, Math.floor(tileSize * 0.17));
+      const px = index === startIndex || index === destIndex ? x + tileSize - pr - 6 : centerX;
+      const py = index === startIndex || index === destIndex ? y + pr + 6 : centerY - (tile.flipped || tile.matched ? tileSize * 0.22 : 0);
+
+      // Character shadow
+      ctx.beginPath();
+      ctx.ellipse(px, py + pr * 0.85, pr * 0.72, pr * 0.28, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.fill();
+
+      // Character body
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fillStyle = "#4f46e5";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      // Friendly eyes
+      const eyeOffsetX = pr * 0.32;
+      const eyeOffsetY = -pr * 0.12;
+      const eyeR = Math.max(1.5, pr * 0.15);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(px - eyeOffsetX, py + eyeOffsetY, eyeR, 0, Math.PI * 2);
+      ctx.arc(px + eyeOffsetX, py + eyeOffsetY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
@@ -242,6 +314,7 @@ function handleCanvasClick(event) {
   const index = getTileIndexAt(event.clientX, event.clientY);
   if (index === -1) return;
   focusedIndex = index;
+  playerIndex = index;
   handleTileClick(tiles[index]);
 }
 
@@ -281,6 +354,7 @@ function handleCanvasKeyDown(event) {
   }
 
   focusedIndex = row * cols + col;
+  playerIndex = focusedIndex;
   renderBoard();
 }
 
@@ -374,6 +448,10 @@ function initGame() {
     x: 0,
     y: 0
   }));
+
+  startIndex = 0;
+  destIndex = tiles.length - 1;
+  playerIndex = startIndex;
 
   updateStats();
   resizeCanvas();
