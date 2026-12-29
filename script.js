@@ -39,6 +39,10 @@ const winSummary = document.getElementById("win-summary");
 const playAgainBtn = document.getElementById("play-again-btn");
 const nextLevelBtn = document.getElementById("next-level-btn");
 const winMenuBtn = document.getElementById("win-menu-btn");
+const gameOverModal = document.getElementById("game-over-modal");
+const gameOverSummary = document.getElementById("game-over-summary");
+const retryBtn = document.getElementById("retry-btn");
+const gameOverMenuBtn = document.getElementById("game-over-menu-btn");
 const LEVEL_ORDER = ["3x3", "4x4", "5x4", "6x4"];
 
 let tiles = [];
@@ -148,17 +152,13 @@ function onPlayerEnterTile(index) {
   if (tile.kind === "trap") {
     isHandlingTrap = true;
     tile.flipped = true;
+    stopTimer();
     renderBoard();
 
     trapResetTimerId = setTimeout(() => {
       trapResetTimerId = null;
-      tile.flipped = false;
-      playerIndex = startIndex;
-      focusedIndex = startIndex;
-      isHandlingTrap = false;
-      animatePlayerToTarget();
-      renderBoard();
-    }, 650);
+      handleGameOver();
+    }, 550);
     return;
   }
 
@@ -677,6 +677,13 @@ function clearPreviewTimer() {
   }
 }
 
+function handleGameOver() {
+  stopTimer();
+  const safeSteps = tiles.filter((t) => t.visited && t.kind === "safe").length;
+  gameOverSummary.textContent = `You stepped on a trap after reaching ${safeSteps} safe tile${safeSteps === 1 ? "" : "s"}. Watch the preview carefully and try again!`;
+  gameOverModal.classList.remove("hidden");
+}
+
 function initGame() {
   stopTimer();
   clearPreviewTimer();
@@ -696,6 +703,7 @@ function initGame() {
   secondsElapsed = 0;
   gameStarted = false;
   winModal.classList.add("hidden");
+  gameOverModal.classList.add("hidden");
 
   const config = DIFFICULTIES[difficultyEl.value] || DIFFICULTIES["3x3"];
   cols = config.cols;
@@ -771,8 +779,11 @@ function showGame() {
 function showMenu() {
   stopTimer();
   clearPreviewTimer();
+  clearTrapResetTimer();
   isPreviewing = false;
+  isHandlingTrap = false;
   winModal.classList.add("hidden");
+  gameOverModal.classList.add("hidden");
   gameScreenEl.classList.add("hidden");
   mainMenuEl.classList.remove("hidden");
 }
@@ -780,6 +791,8 @@ function showMenu() {
 playBtn.addEventListener("click", showGame);
 menuBtn.addEventListener("click", showMenu);
 winMenuBtn.addEventListener("click", showMenu);
+gameOverMenuBtn.addEventListener("click", showMenu);
+retryBtn.addEventListener("click", initGame);
 
 levelsBtn.addEventListener("click", () => {
   levelsModal.classList.remove("hidden");
