@@ -57,6 +57,8 @@ let focusedIndex = -1;
 let startIndex = 0;
 let destIndex = 0;
 let playerIndex = 0;
+let isPreviewing = false;
+let previewTimerId = null;
 
 function shuffle(array) {
   const copy = [...array];
@@ -170,12 +172,21 @@ function renderBoard() {
 
     drawRoundedRect(x, y, tileSize, tileSize, radius);
 
+    const showReveal = isPreviewing || tile.flipped || tile.matched;
+
     if (tile.matched) {
       ctx.fillStyle = tile.kind === "trap" ? "#fef2f2" : "#ecfdf5";
       ctx.fill();
       ctx.shadowColor = "transparent";
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = tile.kind === "trap" ? "#ef4444" : "#10b981";
+      ctx.stroke();
+    } else if (isPreviewing) {
+      ctx.fillStyle = tile.kind === "trap" ? "#ffe4e6" : "#d1fae5";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = tile.kind === "trap" ? "#f43f5e" : "#10b981";
       ctx.stroke();
     } else if (tile.flipped) {
       ctx.fillStyle = tile.kind === "trap" ? "#fff1f2" : "#ffffff";
@@ -235,6 +246,9 @@ function renderBoard() {
       ctx.font = `${Math.floor(tileSize * 0.46)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       const showBadge = index === startIndex || index === destIndex || tile.kind === "trap";
       ctx.fillText(tile.symbol, centerX, centerY - (showBadge ? tileSize * 0.08 : 0));
+    } else if (isPreviewing && index !== startIndex && index !== destIndex) {
+      ctx.font = `${Math.floor(tileSize * 0.36)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.fillText(tile.kind === "trap" ? "⚠️" : "✓", centerX, centerY - tileSize * 0.09);
     } else if (index === destIndex) {
       ctx.font = `${Math.floor(tileSize * 0.42)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       ctx.fillText("🏁", centerX, centerY - tileSize * 0.07);
@@ -244,17 +258,17 @@ function renderBoard() {
       ctx.fillText("?", centerX, centerY + 1);
     }
 
-    // Aligned bottom badge for Start, Goal, and revealed Trap tiles
-    if (index === startIndex || index === destIndex || ((tile.flipped || tile.matched) && tile.kind === "trap")) {
-      const isTrap = (tile.flipped || tile.matched) && tile.kind === "trap";
-      const label = index === startIndex ? "START" : index === destIndex ? "GOAL" : "TRAP";
+    // Aligned bottom badge for Start, Goal, revealed Trap tiles, and Preview phase
+    if (index === startIndex || index === destIndex || (showReveal && tile.kind === "trap") || isPreviewing) {
+      const isTrap = tile.kind === "trap";
+      const label = index === startIndex ? "START" : index === destIndex ? "GOAL" : isTrap ? "TRAP" : "SAFE";
       const badgeW = Math.min(tileSize - 12, Math.max(38, Math.floor(tileSize * 0.62)));
       const badgeH = Math.max(14, Math.floor(tileSize * 0.2));
       const badgeX = centerX - badgeW / 2;
       const badgeY = y + tileSize - badgeH - 5;
 
       drawRoundedRect(badgeX, badgeY, badgeW, badgeH, Math.floor(badgeH / 2));
-      ctx.fillStyle = isTrap ? "#e11d48" : index === startIndex ? "#0284c7" : "#d97706";
+      ctx.fillStyle = isTrap ? "#e11d48" : index === startIndex ? "#0284c7" : index === destIndex ? "#d97706" : "#059669";
       ctx.fill();
 
       ctx.fillStyle = "#ffffff";
@@ -499,10 +513,19 @@ function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal) {
   }
 }
 
+function clearPreviewTimer() {
+  if (previewTimerId !== null) {
+    clearTimeout(previewTimerId);
+    previewTimerId = null;
+  }
+}
+
 function initGame() {
   stopTimer();
+  clearPreviewTimer();
   flippedTiles = [];
-  lockBoard = false;
+  isPreviewing = true;
+  lockBoard = true;
   hoveredIndex = -1;
   focusedIndex = 0;
   moves = 0;
@@ -535,6 +558,14 @@ function initGame() {
 
   updateStats();
   resizeCanvas();
+
+  // Briefly reveal safe and trap tiles, then hide them so the player relies on memory
+  previewTimerId = setTimeout(() => {
+    isPreviewing = false;
+    lockBoard = false;
+    previewTimerId = null;
+    renderBoard();
+  }, 2500);
 }
 
 canvas.addEventListener("click", handleCanvasClick);
@@ -569,6 +600,8 @@ function showGame() {
 
 function showMenu() {
   stopTimer();
+  clearPreviewTimer();
+  isPreviewing = false;
   winModal.classList.add("hidden");
   gameScreenEl.classList.add("hidden");
   mainMenuEl.classList.remove("hidden");
