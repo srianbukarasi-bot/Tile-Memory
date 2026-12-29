@@ -5,10 +5,25 @@ const SYMBOLS = [
 ];
 
 const DIFFICULTIES = {
-  "4x4": { cols: 4, rows: 4 },
-  "5x4": { cols: 5, rows: 4 },
-  "6x4": { cols: 6, rows: 4 }
+  "4x4": { cols: 4, rows: 4, label: "Easy (4×4)" },
+  "5x4": { cols: 5, rows: 4, label: "Medium (5×4)" },
+  "6x4": { cols: 6, rows: 4, label: "Hard (6×4)" }
 };
+
+const mainMenuEl = document.getElementById("main-menu");
+const gameScreenEl = document.getElementById("game-screen");
+const playBtn = document.getElementById("play-btn");
+const levelsBtn = document.getElementById("levels-btn");
+const howToPlayBtn = document.getElementById("how-to-play-btn");
+const selectedLevelLabel = document.getElementById("selected-level-label");
+const menuBtn = document.getElementById("menu-btn");
+
+const levelsModal = document.getElementById("levels-modal");
+const closeLevelsBtn = document.getElementById("close-levels-btn");
+const levelOptions = document.querySelectorAll(".level-option");
+
+const howToPlayModal = document.getElementById("how-to-play-modal");
+const closeHowBtn = document.getElementById("close-how-btn");
 
 const boardEl = document.getElementById("board");
 const movesEl = document.getElementById("moves");
@@ -19,6 +34,7 @@ const restartBtn = document.getElementById("restart-btn");
 const winModal = document.getElementById("win-modal");
 const winSummary = document.getElementById("win-summary");
 const playAgainBtn = document.getElementById("play-again-btn");
+const winMenuBtn = document.getElementById("win-menu-btn");
 
 let flippedTiles = [];
 let lockBoard = false;
@@ -165,8 +181,60 @@ function initGame() {
   updateStats();
 }
 
-difficultyEl.addEventListener("change", initGame);
+function setLevel(level) {
+  if (!DIFFICULTIES[level]) return;
+  difficultyEl.value = level;
+  selectedLevelLabel.textContent = DIFFICULTIES[level].label;
+  levelOptions.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.level === level);
+  });
+}
+
+function showGame() {
+  mainMenuEl.classList.add("hidden");
+  gameScreenEl.classList.remove("hidden");
+  initGame();
+}
+
+function showMenu() {
+  stopTimer();
+  winModal.classList.add("hidden");
+  gameScreenEl.classList.add("hidden");
+  mainMenuEl.classList.remove("hidden");
+}
+
+playBtn.addEventListener("click", showGame);
+menuBtn.addEventListener("click", showMenu);
+winMenuBtn.addEventListener("click", showMenu);
+
+levelsBtn.addEventListener("click", () => {
+  levelsModal.classList.remove("hidden");
+});
+
+closeLevelsBtn.addEventListener("click", () => {
+  levelsModal.classList.add("hidden");
+});
+
+levelOptions.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    setLevel(btn.dataset.level);
+    levelsModal.classList.add("hidden");
+  });
+});
+
+howToPlayBtn.addEventListener("click", () => {
+  howToPlayModal.classList.remove("hidden");
+});
+
+closeHowBtn.addEventListener("click", () => {
+  howToPlayModal.classList.add("hidden");
+});
+
+difficultyEl.addEventListener("change", () => {
+  setLevel(difficultyEl.value);
+  initGame();
+});
 restartBtn.addEventListener("click", initGame);
 playAgainBtn.addEventListener("click", initGame);
 
-initGame();
+setLevel("4x4");
