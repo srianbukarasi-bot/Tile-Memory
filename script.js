@@ -29,6 +29,7 @@ const closeHowBtn = document.getElementById("close-how-btn");
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const boardContainer = document.querySelector(".board-container");
+const scoreEl = document.getElementById("score");
 const movesEl = document.getElementById("moves");
 const matchesEl = document.getElementById("matches");
 const timerEl = document.getElementById("timer");
@@ -96,6 +97,7 @@ let boardPadding = 14;
 let flippedTiles = [];
 let lockBoard = false;
 let moves = 0;
+let score = 0;
 let matches = 0;
 let totalPairs = 8;
 let secondsElapsed = 0;
@@ -156,6 +158,7 @@ function stopTimer() {
 }
 
 function updateStats() {
+  scoreEl.textContent = String(score);
   movesEl.textContent = String(moves);
   matchesEl.textContent = `${matches} / ${totalPairs}`;
   timerEl.textContent = isTrainingMode ? "Relaxed" : formatTime(secondsElapsed);
@@ -213,8 +216,12 @@ function onPlayerEnterTile(index) {
     return;
   }
 
-  // Safe tile entered
-  tile.visited = true;
+  // Safe tile entered — reward first-time progress on each safe tile
+  if (!tile.visited) {
+    tile.visited = true;
+    score += 10;
+    updateStats();
+  }
   renderBoard();
 
   if (index === destIndex) {
@@ -668,6 +675,12 @@ function handleWin() {
   const currentIdx = LEVEL_ORDER.indexOf(difficultyEl.value);
   const hasNextLevel = currentIdx !== -1 && currentIdx < LEVEL_ORDER.length - 1;
 
+  // Level completion bonus + time bonus on timed levels
+  const levelBonus = 100 + Math.max(0, currentIdx) * 50;
+  const timeBonus = isTrainingMode ? 0 : secondsElapsed * 2;
+  score += levelBonus + timeBonus;
+  updateStats();
+
   if (hasNextLevel) {
     saveUnlockedLevelIndex(currentIdx + 1);
     updateLevelLocks();
@@ -676,11 +689,11 @@ function handleWin() {
   nextLevelBtn.classList.toggle("hidden", !hasNextLevel);
 
   if (isTrainingMode) {
-    winSummary.textContent = `Great job completing Level 1 in ${moves} moves! Level 2 is now unlocked.`;
+    winSummary.textContent = `Great job completing Level 1 in ${moves} moves! Score: ${score}. Level 2 is now unlocked.`;
   } else if (hasNextLevel) {
-    winSummary.textContent = `You reached the goal in ${moves} moves with ${formatTime(secondsElapsed)} left. Next level unlocked!`;
+    winSummary.textContent = `You reached the goal in ${moves} moves with ${formatTime(secondsElapsed)} left. Score: ${score}. Next level unlocked!`;
   } else {
-    winSummary.textContent = `Congratulations! You beat the final level in ${moves} moves with ${formatTime(secondsElapsed)} left.`;
+    winSummary.textContent = `Congratulations! You beat the final level in ${moves} moves with ${formatTime(secondsElapsed)} left. Score: ${score}!`;
   }
   winModal.classList.remove("hidden");
 }
@@ -928,6 +941,7 @@ function initGame() {
   playerDrawX = null;
   playerDrawY = null;
   moves = 0;
+  score = 0;
   matches = 0;
   secondsElapsed = 0;
   gameStarted = false;
