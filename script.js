@@ -5,10 +5,10 @@ const SYMBOLS = [
 ];
 
 const DIFFICULTIES = {
-  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, trapRatio: 0.4, previewMs: 3000, timeLimit: null },
-  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, trapRatio: 0.62, previewMs: 2200, timeLimit: 45 },
-  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, trapRatio: 0.68, previewMs: 2000, timeLimit: 55 },
-  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, trapRatio: 0.72, previewMs: 1800, timeLimit: 65 }
+  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, trapRatio: 0.4, previewMs: 3000, timeLimit: null, blockerCount: 0, blockerMs: 2000 },
+  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, trapRatio: 0.62, previewMs: 2200, timeLimit: 45, blockerCount: 1, blockerMs: 1700 },
+  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, trapRatio: 0.68, previewMs: 1850, timeLimit: 40, blockerCount: 2, blockerMs: 1450 },
+  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, trapRatio: 0.72, previewMs: 1650, timeLimit: 50, blockerCount: 3, blockerMs: 1250 }
 };
 
 const mainMenuEl = document.getElementById("main-menu");
@@ -906,10 +906,10 @@ function stepBlockers() {
   }
 }
 
-function startBlockerMovement() {
+function startBlockerMovement(intervalMs = 1600) {
   clearBlockerTimers();
   if (blockers.length === 0) return;
-  blockerIntervalId = setInterval(stepBlockers, 1600);
+  blockerIntervalId = setInterval(stepBlockers, intervalMs);
 }
 
 function initGame() {
@@ -966,7 +966,7 @@ function initGame() {
   updateStats();
   resizeCanvas();
 
-  const blockerCount = isTrainingMode ? 0 : Math.min(2, Math.max(1, Math.floor((cols * rows) / 10)));
+  const blockerCount = typeof config.blockerCount === "number" ? config.blockerCount : 0;
   spawnBlockers(blockerCount);
 
   // Briefly reveal safe and trap tiles, then hide them so the player relies on memory
@@ -974,7 +974,7 @@ function initGame() {
     isPreviewing = false;
     lockBoard = false;
     previewTimerId = null;
-    startBlockerMovement();
+    startBlockerMovement(config.blockerMs || 1600);
     if (!isTrainingMode) {
       gameStarted = true;
       startTimer();
