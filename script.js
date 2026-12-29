@@ -5,9 +5,10 @@ const SYMBOLS = [
 ];
 
 const DIFFICULTIES = {
-  "4x4": { cols: 4, rows: 4, label: "Easy (4×4)" },
-  "5x4": { cols: 5, rows: 4, label: "Medium (5×4)" },
-  "6x4": { cols: 6, rows: 4, label: "Hard (6×4)" }
+  "3x3": { cols: 3, rows: 3, label: "Level 1 · Training (3×3)", isTraining: true, maxTraps: 2, previewMs: 3000 },
+  "4x4": { cols: 4, rows: 4, label: "Level 2 · Easy (4×4)", isTraining: false, previewMs: 2500 },
+  "5x4": { cols: 5, rows: 4, label: "Level 3 · Medium (5×4)", isTraining: false, previewMs: 2200 },
+  "6x4": { cols: 6, rows: 4, label: "Level 4 · Hard (6×4)", isTraining: false, previewMs: 2000 }
 };
 
 const mainMenuEl = document.getElementById("main-menu");
@@ -65,6 +66,7 @@ let previewTimerId = null;
 let trapResetTimerId = null;
 let pendingEntryIndex = -1;
 let isHandlingTrap = false;
+let isTrainingMode = true;
 
 function shuffle(array) {
   const copy = [...array];
@@ -82,7 +84,7 @@ function formatTime(totalSeconds) {
 }
 
 function startTimer() {
-  if (timerId !== null) return;
+  if (isTrainingMode || timerId !== null) return;
   timerId = setInterval(() => {
     secondsElapsed += 1;
     timerEl.textContent = formatTime(secondsElapsed);
@@ -99,7 +101,7 @@ function stopTimer() {
 function updateStats() {
   movesEl.textContent = String(moves);
   matchesEl.textContent = `${matches} / ${totalPairs}`;
-  timerEl.textContent = formatTime(secondsElapsed);
+  timerEl.textContent = isTrainingMode ? "Relaxed" : formatTime(secondsElapsed);
 }
 
 function drawRoundedRect(x, y, width, height, radius) {
@@ -577,7 +579,11 @@ function checkForMatch() {
 
 function handleWin() {
   stopTimer();
-  winSummary.textContent = `You matched all ${totalPairs} pairs in ${moves} moves and ${formatTime(secondsElapsed)}.`;
+  if (isTrainingMode) {
+    winSummary.textContent = `Great job completing the Training Stage in ${moves} moves! Ready for Level 2?`;
+  } else {
+    winSummary.textContent = `You reached the goal in ${moves} moves and ${formatTime(secondsElapsed)}.`;
+  }
   winModal.classList.remove("hidden");
 }
 
@@ -634,7 +640,7 @@ function hasValidPath(tileList, gridCols, gridRows, start, goal) {
   return false;
 }
 
-function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal) {
+function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal, maxTraps) {
   const guaranteedPath = generateSafePath(gridCols, gridRows);
   const candidates = [];
 
@@ -645,7 +651,8 @@ function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal) {
     }
   }
 
-  const targetTraps = Math.max(2, Math.floor(candidates.length * 0.45));
+  const computedTraps = Math.max(2, Math.floor(candidates.length * 0.45));
+  const targetTraps = typeof maxTraps === "number" ? Math.min(maxTraps, computedTraps) : computedTraps;
   const shuffledCandidates = shuffle(candidates);
 
   for (let i = 0; i < targetTraps && i < shuffledCandidates.length; i++) {
@@ -684,13 +691,17 @@ function initGame() {
   gameStarted = false;
   winModal.classList.add("hidden");
 
-  const config = DIFFICULTIES[difficultyEl.value] || DIFFICULTIES["4x4"];
+  const config = DIFFICULTIES[difficultyEl.value] || DIFFICULTIES["3x3"];
   cols = config.cols;
   rows = config.rows;
-  totalPairs = (cols * rows) / 2;
+  isTrainingMode = Boolean(config.isTraining);
+  totalPairs = Math.floor((cols * rows) / 2);
 
   const selectedSymbols = shuffle(SYMBOLS).slice(0, totalPairs);
   const deck = shuffle([...selectedSymbols, ...selectedSymbols]);
+  while (deck.length < cols * rows) {
+    deck.push("⭐");
+  }
 
   tiles = deck.map((symbol) => ({
     symbol,
@@ -706,7 +717,7 @@ function initGame() {
   destIndex = tiles.length - 1;
   playerIndex = startIndex;
   tiles[startIndex].visited = true;
-  assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex);
+  assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex, config.maxTraps);
 
   updateStats();
   resizeCanvas();
@@ -717,7 +728,7 @@ function initGame() {
     lockBoard = false;
     previewTimerId = null;
     renderBoard();
-  }, 2500);
+  }, config.previewMs || 2500);
 }
 
 canvas.addEventListener("click", handleCanvasClick);
@@ -793,4 +804,4 @@ difficultyEl.addEventListener("change", () => {
 restartBtn.addEventListener("click", initGame);
 playAgainBtn.addEventListener("click", initGame);
 
-setLevel("4x4");
+setLevel("3x3");

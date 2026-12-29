@@ -26,7 +26,7 @@
           <button id="how-to-play-btn" class="btn btn-outline" type="button">How to Play</button>
         </div>
 
-        <p class="menu-level-note">Selected level: <strong id="selected-level-label">Easy (4×4)</strong></p>
+        <p class="menu-level-note">Selected level: <strong id="selected-level-label">Level 1 · Training (3×3)</strong></p>
       </div>
     </section>
 
@@ -56,9 +56,10 @@
           <button id="menu-btn" class="btn btn-outline" type="button">Menu</button>
           <label class="difficulty-label" for="difficulty">Grid</label>
           <select id="difficulty" aria-label="Select grid difficulty">
-            <option value="4x4" selected>Easy (4×4)</option>
-            <option value="5x4">Medium (5×4)</option>
-            <option value="6x4">Hard (6×4)</option>
+            <option value="3x3" selected>Level 1 · Training (3×3)</option>
+            <option value="4x4">Level 2 · Easy (4×4)</option>
+            <option value="5x4">Level 3 · Medium (5×4)</option>
+            <option value="6x4">Level 4 · Hard (6×4)</option>
           </select>
           <button id="restart-btn" class="btn btn-primary" type="button">Restart</button>
         </div>
@@ -82,16 +83,20 @@
       <h2 id="levels-title">Level Selection</h2>
       <p class="modal-summary">Choose a grid size to start playing.</p>
       <div class="level-list">
-        <button class="level-option active" data-level="4x4" type="button">
-          <span class="level-name">Easy</span>
+        <button class="level-option active" data-level="3x3" type="button">
+          <span class="level-name">Level 1 · Training</span>
+          <span class="level-meta">3×3 Grid · No Timer</span>
+        </button>
+        <button class="level-option" data-level="4x4" type="button">
+          <span class="level-name">Level 2 · Easy</span>
           <span class="level-meta">4×4 Grid · 8 Pairs</span>
         </button>
         <button class="level-option" data-level="5x4" type="button">
-          <span class="level-name">Medium</span>
+          <span class="level-name">Level 3 · Medium</span>
           <span class="level-meta">5×4 Grid · 10 Pairs</span>
         </button>
         <button class="level-option" data-level="6x4" type="button">
-          <span class="level-name">Hard</span>
+          <span class="level-name">Level 4 · Hard</span>
           <span class="level-meta">6×4 Grid · 12 Pairs</span>
         </button>
       </div>
