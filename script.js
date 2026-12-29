@@ -25,7 +25,9 @@ const levelOptions = document.querySelectorAll(".level-option");
 const howToPlayModal = document.getElementById("how-to-play-modal");
 const closeHowBtn = document.getElementById("close-how-btn");
 
-const boardEl = document.getElementById("board");
+const canvas = document.getElementById("game-canvas");
+const ctx = canvas.getContext("2d");
+const boardContainer = document.querySelector(".board-container");
 const movesEl = document.getElementById("moves");
 const matchesEl = document.getElementById("matches");
 const timerEl = document.getElementById("timer");
@@ -36,6 +38,11 @@ const winSummary = document.getElementById("win-summary");
 const playAgainBtn = document.getElementById("play-again-btn");
 const winMenuBtn = document.getElementById("win-menu-btn");
 
+let tiles = [];
+let cols = 4;
+let rows = 4;
+let tileSize = 80;
+let tileGap = 12;
 let flippedTiles = [];
 let lockBoard = false;
 let moves = 0;
@@ -44,6 +51,7 @@ let totalPairs = 8;
 let secondsElapsed = 0;
 let timerId = null;
 let gameStarted = false;
+let hoveredIndex = -1;
 
 function shuffle(array) {
   const copy = [...array];
@@ -81,37 +89,147 @@ function updateStats() {
   timerEl.textContent = formatTime(secondsElapsed);
 }
 
-function createTileElement(symbol, index) {
-  const tile = document.createElement("button");
-  tile.type = "button";
-  tile.className = "tile";
-  tile.dataset.symbol = symbol;
-  tile.dataset.index = String(index);
-  tile.setAttribute("aria-label", "Hidden tile");
+function drawRoundedRect(x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
 
-  tile.innerHTML = `
-    <span class="tile-inner">
-      <span class="tile-face tile-back" aria-hidden="true"></span>
-      <span class="tile-face tile-front" aria-hidden="true">${symbol}</span>
-    </span>
-  `;
+function resizeCanvas() {
+  if (!boardContainer) return;
+  const availableWidth = boardContainer.clientWidth;
+  const availableHeight = boardContainer.clientHeight;
+  if (availableWidth === 0 || availableHeight === 0) return;
 
-  tile.addEventListener("click", () => handleTileClick(tile));
-  return tile;
+  tileGap = Math.max(8, Math.min(14, Math.floor(Math.min(availableWidth, availableHeight) * 0.025)));
+  const maxTileW = Math.floor((availableWidth - tileGap * (cols - 1)) / cols);
+  const maxTileH = Math.floor((availableHeight - tileGap * (rows - 1)) / rows);
+  tileSize = Math.max(40, Math.min(maxTileW, maxTileH, 128));
+
+  const boardWidth = cols * tileSize + (cols - 1) * tileGap;
+  const boardHeight = rows * tileSize + (rows - 1) * tileGap;
+
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = `${boardWidth}px`;
+  canvas.style.height = `${boardHeight}px`;
+  canvas.width = Math.floor(boardWidth * dpr);
+  canvas.height = Math.floor(boardHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  renderBoard();
+}
+
+function renderBoard() {
+  const boardWidth = cols * tileSize + (cols - 1) * tileGap;
+  const boardHeight = rows * tileSize + (rows - 1) * tileGap;
+  ctx.clearRect(0, 0, boardWidth, boardHeight);
+
+  const radius = Math.max(8, Math.floor(tileSize * 0.14));
+
+  tiles.forEach((tile, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    const x = col * (tileSize + tileGap);
+    const y = row * (tileSize + tileGap);
+
+    tile.x = x;
+    tile.y = y;
+
+    ctx.save();
+    drawRoundedRect(x, y, tileSize, tileSize, radius);
+
+    if (tile.matched) {
+      ctx.fillStyle = "#ecfdf5";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#10b981";
+      ctx.stroke();
+    } else if (tile.flipped) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.stroke();
+    } else {
+      const grad = ctx.createLinearGradient(x, y, x + tileSize, y + tileSize);
+      if (index === hoveredIndex && !lockBoard) {
+        grad.addColorStop(0, "#4338ca");
+        grad.addColorStop(1, "#6366f1");
+      } else {
+        grad.addColorStop(0, "#334155");
+        grad.addColorStop(1, "#475569");
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const centerX = x + tileSize / 2;
+    const centerY = y + tileSize / 2;
+
+    if (tile.flipped || tile.matched) {
+      ctx.font = `${Math.floor(tileSize * 0.5)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.fillText(tile.symbol, centerX, centerY + 2);
+    } else {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.font = `700 ${Math.floor(tileSize * 0.34)}px system-ui, sans-serif`;
+      ctx.fillText("?", centerX, centerY + 1);
+    }
+
+    ctx.restore();
+  });
+}
+
+function getTileIndexAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (x >= t.x && x <= t.x + tileSize && y >= t.y && y <= t.y + tileSize) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function handleCanvasClick(event) {
+  const index = getTileIndexAt(event.clientX, event.clientY);
+  if (index === -1) return;
+  handleTileClick(tiles[index]);
+}
+
+function handleCanvasMove(event) {
+  const index = getTileIndexAt(event.clientX, event.clientY);
+  if (index !== hoveredIndex) {
+    hoveredIndex = index;
+    const tile = tiles[index];
+    canvas.style.cursor = tile && !tile.flipped && !tile.matched && !lockBoard ? "pointer" : "default";
+    renderBoard();
+  }
 }
 
 function handleTileClick(tile) {
-  if (lockBoard) return;
-  if (tile.classList.contains("flipped") || tile.classList.contains("matched")) return;
+  if (lockBoard || tile.flipped || tile.matched) return;
 
   if (!gameStarted) {
     gameStarted = true;
     startTimer();
   }
 
-  tile.classList.add("flipped");
-  tile.setAttribute("aria-label", `Tile ${tile.dataset.symbol}`);
+  tile.flipped = true;
   flippedTiles.push(tile);
+  renderBoard();
 
   if (flippedTiles.length < 2) return;
 
@@ -122,16 +240,15 @@ function handleTileClick(tile) {
 
 function checkForMatch() {
   const [first, second] = flippedTiles;
-  const isMatch = first.dataset.symbol === second.dataset.symbol;
+  const isMatch = first.symbol === second.symbol;
 
   if (isMatch) {
-    first.classList.add("matched");
-    second.classList.add("matched");
-    first.disabled = true;
-    second.disabled = true;
+    first.matched = true;
+    second.matched = true;
     flippedTiles = [];
     matches += 1;
     updateStats();
+    renderBoard();
 
     if (matches === totalPairs) {
       handleWin();
@@ -141,12 +258,11 @@ function checkForMatch() {
 
   lockBoard = true;
   setTimeout(() => {
-    first.classList.remove("flipped");
-    second.classList.remove("flipped");
-    first.setAttribute("aria-label", "Hidden tile");
-    second.setAttribute("aria-label", "Hidden tile");
+    first.flipped = false;
+    second.flipped = false;
     flippedTiles = [];
     lockBoard = false;
+    renderBoard();
   }, 750);
 }
 
@@ -160,26 +276,46 @@ function initGame() {
   stopTimer();
   flippedTiles = [];
   lockBoard = false;
+  hoveredIndex = -1;
   moves = 0;
   matches = 0;
   secondsElapsed = 0;
   gameStarted = false;
   winModal.classList.add("hidden");
 
-  const { cols, rows } = DIFFICULTIES[difficultyEl.value] || DIFFICULTIES["4x4"];
+  const config = DIFFICULTIES[difficultyEl.value] || DIFFICULTIES["4x4"];
+  cols = config.cols;
+  rows = config.rows;
   totalPairs = (cols * rows) / 2;
-  boardEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
 
   const selectedSymbols = shuffle(SYMBOLS).slice(0, totalPairs);
   const deck = shuffle([...selectedSymbols, ...selectedSymbols]);
 
-  boardEl.innerHTML = "";
-  deck.forEach((symbol, index) => {
-    boardEl.appendChild(createTileElement(symbol, index));
-  });
+  tiles = deck.map((symbol) => ({
+    symbol,
+    flipped: false,
+    matched: false,
+    x: 0,
+    y: 0
+  }));
 
   updateStats();
+  resizeCanvas();
 }
+
+canvas.addEventListener("click", handleCanvasClick);
+canvas.addEventListener("mousemove", handleCanvasMove);
+canvas.addEventListener("mouseleave", () => {
+  if (hoveredIndex !== -1) {
+    hoveredIndex = -1;
+    renderBoard();
+  }
+});
+window.addEventListener("resize", () => {
+  if (!gameScreenEl.classList.contains("hidden")) {
+    resizeCanvas();
+  }
+});
 
 function setLevel(level) {
   if (!DIFFICULTIES[level]) return;
