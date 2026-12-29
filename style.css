@@ -379,6 +379,12 @@ button:focus-visible,
   display: block;
   touch-action: manipulation;
   cursor: pointer;
+  border-radius: 18px;
+  outline: none;
+}
+
+#game-canvas:focus-visible {
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.35);
 }
 
 .tile {

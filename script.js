@@ -43,6 +43,7 @@ let cols = 4;
 let rows = 4;
 let tileSize = 80;
 let tileGap = 12;
+let boardPadding = 14;
 let flippedTiles = [];
 let lockBoard = false;
 let moves = 0;
@@ -52,6 +53,7 @@ let secondsElapsed = 0;
 let timerId = null;
 let gameStarted = false;
 let hoveredIndex = -1;
+let focusedIndex = -1;
 
 function shuffle(array) {
   const copy = [...array];
@@ -109,13 +111,17 @@ function resizeCanvas() {
   const availableHeight = boardContainer.clientHeight;
   if (availableWidth === 0 || availableHeight === 0) return;
 
+  boardPadding = Math.max(10, Math.min(18, Math.floor(Math.min(availableWidth, availableHeight) * 0.03)));
   tileGap = Math.max(8, Math.min(14, Math.floor(Math.min(availableWidth, availableHeight) * 0.025)));
-  const maxTileW = Math.floor((availableWidth - tileGap * (cols - 1)) / cols);
-  const maxTileH = Math.floor((availableHeight - tileGap * (rows - 1)) / rows);
-  tileSize = Math.max(40, Math.min(maxTileW, maxTileH, 128));
 
-  const boardWidth = cols * tileSize + (cols - 1) * tileGap;
-  const boardHeight = rows * tileSize + (rows - 1) * tileGap;
+  const innerWidth = availableWidth - boardPadding * 2;
+  const innerHeight = availableHeight - boardPadding * 2;
+  const maxTileW = Math.floor((innerWidth - tileGap * (cols - 1)) / cols);
+  const maxTileH = Math.floor((innerHeight - tileGap * (rows - 1)) / rows);
+  tileSize = Math.max(40, Math.min(maxTileW, maxTileH, 124));
+
+  const boardWidth = boardPadding * 2 + cols * tileSize + (cols - 1) * tileGap;
+  const boardHeight = boardPadding * 2 + rows * tileSize + (rows - 1) * tileGap;
 
   const dpr = window.devicePixelRatio || 1;
   canvas.style.width = `${boardWidth}px`;
@@ -128,35 +134,52 @@ function resizeCanvas() {
 }
 
 function renderBoard() {
-  const boardWidth = cols * tileSize + (cols - 1) * tileGap;
-  const boardHeight = rows * tileSize + (rows - 1) * tileGap;
+  const boardWidth = boardPadding * 2 + cols * tileSize + (cols - 1) * tileGap;
+  const boardHeight = boardPadding * 2 + rows * tileSize + (rows - 1) * tileGap;
   ctx.clearRect(0, 0, boardWidth, boardHeight);
+
+  // Subtle tray background so the grid and individual tiles stand out cleanly
+  ctx.save();
+  drawRoundedRect(0, 0, boardWidth, boardHeight, 18);
+  ctx.fillStyle = "#e8edf6";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.stroke();
+  ctx.restore();
 
   const radius = Math.max(8, Math.floor(tileSize * 0.14));
 
   tiles.forEach((tile, index) => {
     const col = index % cols;
     const row = Math.floor(index / cols);
-    const x = col * (tileSize + tileGap);
-    const y = row * (tileSize + tileGap);
+    const x = boardPadding + col * (tileSize + tileGap);
+    const y = boardPadding + row * (tileSize + tileGap);
 
     tile.x = x;
     tile.y = y;
 
     ctx.save();
+    // Soft tile drop shadow for clear visual separation
+    ctx.shadowColor = "rgba(15, 23, 42, 0.12)";
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+
     drawRoundedRect(x, y, tileSize, tileSize, radius);
 
     if (tile.matched) {
       ctx.fillStyle = "#ecfdf5";
       ctx.fill();
+      ctx.shadowColor = "transparent";
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = "#10b981";
       ctx.stroke();
     } else if (tile.flipped) {
       ctx.fillStyle = "#ffffff";
       ctx.fill();
+      ctx.shadowColor = "transparent";
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#e2e8f0";
+      ctx.strokeStyle = "#cbd5e1";
       ctx.stroke();
     } else {
       const grad = ctx.createLinearGradient(x, y, x + tileSize, y + tileSize);
@@ -169,6 +192,18 @@ function renderBoard() {
       }
       ctx.fillStyle = grad;
       ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+      ctx.stroke();
+    }
+
+    // Clear keyboard focus ring around the active tile
+    if (index === focusedIndex) {
+      drawRoundedRect(x - 3, y - 3, tileSize + 6, tileSize + 6, radius + 3);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#4f46e5";
+      ctx.stroke();
     }
 
     ctx.textAlign = "center";
@@ -180,7 +215,7 @@ function renderBoard() {
       ctx.font = `${Math.floor(tileSize * 0.5)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       ctx.fillText(tile.symbol, centerX, centerY + 2);
     } else {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
       ctx.font = `700 ${Math.floor(tileSize * 0.34)}px system-ui, sans-serif`;
       ctx.fillText("?", centerX, centerY + 1);
     }
@@ -206,7 +241,47 @@ function getTileIndexAt(clientX, clientY) {
 function handleCanvasClick(event) {
   const index = getTileIndexAt(event.clientX, event.clientY);
   if (index === -1) return;
+  focusedIndex = index;
   handleTileClick(tiles[index]);
+}
+
+function handleCanvasKeyDown(event) {
+  if (tiles.length === 0) return;
+
+  const key = event.key;
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(key)) {
+    event.preventDefault();
+  }
+
+  if (focusedIndex === -1) {
+    focusedIndex = 0;
+    renderBoard();
+    if (key === "Enter" || key === " ") {
+      handleTileClick(tiles[focusedIndex]);
+    }
+    return;
+  }
+
+  let row = Math.floor(focusedIndex / cols);
+  let col = focusedIndex % cols;
+
+  if (key === "ArrowRight" || key === "d" || key === "D") {
+    col = (col + 1) % cols;
+  } else if (key === "ArrowLeft" || key === "a" || key === "A") {
+    col = (col - 1 + cols) % cols;
+  } else if (key === "ArrowDown" || key === "s" || key === "S") {
+    row = (row + 1) % rows;
+  } else if (key === "ArrowUp" || key === "w" || key === "W") {
+    row = (row - 1 + rows) % rows;
+  } else if (key === "Enter" || key === " ") {
+    handleTileClick(tiles[focusedIndex]);
+    return;
+  } else {
+    return;
+  }
+
+  focusedIndex = row * cols + col;
+  renderBoard();
 }
 
 function handleCanvasMove(event) {
@@ -277,6 +352,7 @@ function initGame() {
   flippedTiles = [];
   lockBoard = false;
   hoveredIndex = -1;
+  focusedIndex = 0;
   moves = 0;
   matches = 0;
   secondsElapsed = 0;
@@ -305,6 +381,7 @@ function initGame() {
 
 canvas.addEventListener("click", handleCanvasClick);
 canvas.addEventListener("mousemove", handleCanvasMove);
+canvas.addEventListener("keydown", handleCanvasKeyDown);
 canvas.addEventListener("mouseleave", () => {
   if (hoveredIndex !== -1) {
     hoveredIndex = -1;
