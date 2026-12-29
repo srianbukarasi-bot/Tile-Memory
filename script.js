@@ -1037,7 +1037,15 @@ function setLevel(level) {
   });
 }
 
+function closeAllModals() {
+  levelsModal.classList.add("hidden");
+  howToPlayModal.classList.add("hidden");
+  winModal.classList.add("hidden");
+  gameOverModal.classList.add("hidden");
+}
+
 function showGame() {
+  closeAllModals();
   mainMenuEl.classList.add("hidden");
   gameScreenEl.classList.remove("hidden");
   initGame();
@@ -1048,10 +1056,12 @@ function showMenu() {
   clearPreviewTimer();
   clearTrapResetTimer();
   clearBlockerTimers();
+  stopPlayerAnimation();
   isPreviewing = false;
   isHandlingTrap = false;
-  winModal.classList.add("hidden");
-  gameOverModal.classList.add("hidden");
+  pendingEntryIndex = -1;
+  closeAllModals();
+  updateLevelLocks();
   gameScreenEl.classList.add("hidden");
   mainMenuEl.classList.remove("hidden");
 }
@@ -1063,6 +1073,8 @@ gameOverMenuBtn.addEventListener("click", showMenu);
 retryBtn.addEventListener("click", initGame);
 
 levelsBtn.addEventListener("click", () => {
+  closeAllModals();
+  updateLevelLocks();
   levelsModal.classList.remove("hidden");
 });
 
