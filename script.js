@@ -171,18 +171,18 @@ function renderBoard() {
     drawRoundedRect(x, y, tileSize, tileSize, radius);
 
     if (tile.matched) {
-      ctx.fillStyle = "#ecfdf5";
+      ctx.fillStyle = tile.kind === "trap" ? "#fef2f2" : "#ecfdf5";
       ctx.fill();
       ctx.shadowColor = "transparent";
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = "#10b981";
+      ctx.strokeStyle = tile.kind === "trap" ? "#ef4444" : "#10b981";
       ctx.stroke();
     } else if (tile.flipped) {
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = tile.kind === "trap" ? "#fff1f2" : "#ffffff";
       ctx.fill();
       ctx.shadowColor = "transparent";
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#cbd5e1";
+      ctx.strokeStyle = tile.kind === "trap" ? "#f43f5e" : "#cbd5e1";
       ctx.stroke();
     } else {
       const grad = ctx.createLinearGradient(x, y, x + tileSize, y + tileSize);
@@ -233,7 +233,8 @@ function renderBoard() {
 
     if (tile.flipped || tile.matched) {
       ctx.font = `${Math.floor(tileSize * 0.46)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      ctx.fillText(tile.symbol, centerX, centerY - (index === startIndex || index === destIndex ? tileSize * 0.06 : 0));
+      const showBadge = index === startIndex || index === destIndex || tile.kind === "trap";
+      ctx.fillText(tile.symbol, centerX, centerY - (showBadge ? tileSize * 0.08 : 0));
     } else if (index === destIndex) {
       ctx.font = `${Math.floor(tileSize * 0.42)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       ctx.fillText("🏁", centerX, centerY - tileSize * 0.07);
@@ -243,16 +244,17 @@ function renderBoard() {
       ctx.fillText("?", centerX, centerY + 1);
     }
 
-    // Aligned corner/bottom labels for Start and Destination tiles
-    if (index === startIndex || index === destIndex) {
-      const label = index === startIndex ? "START" : "GOAL";
+    // Aligned bottom badge for Start, Goal, and revealed Trap tiles
+    if (index === startIndex || index === destIndex || ((tile.flipped || tile.matched) && tile.kind === "trap")) {
+      const isTrap = (tile.flipped || tile.matched) && tile.kind === "trap";
+      const label = index === startIndex ? "START" : index === destIndex ? "GOAL" : "TRAP";
       const badgeW = Math.min(tileSize - 12, Math.max(38, Math.floor(tileSize * 0.62)));
       const badgeH = Math.max(14, Math.floor(tileSize * 0.2));
       const badgeX = centerX - badgeW / 2;
       const badgeY = y + tileSize - badgeH - 5;
 
       drawRoundedRect(badgeX, badgeY, badgeW, badgeH, Math.floor(badgeH / 2));
-      ctx.fillStyle = index === startIndex ? "#0284c7" : "#d97706";
+      ctx.fillStyle = isTrap ? "#e11d48" : index === startIndex ? "#0284c7" : "#d97706";
       ctx.fill();
 
       ctx.fillStyle = "#ffffff";
@@ -421,6 +423,82 @@ function handleWin() {
   winModal.classList.remove("hidden");
 }
 
+function getNeighbors(index, gridCols, gridRows) {
+  const r = Math.floor(index / gridCols);
+  const c = index % gridCols;
+  const neighbors = [];
+  if (r > 0) neighbors.push((r - 1) * gridCols + c);
+  if (r < gridRows - 1) neighbors.push((r + 1) * gridCols + c);
+  if (c > 0) neighbors.push(r * gridCols + (c - 1));
+  if (c < gridCols - 1) neighbors.push(r * gridCols + (c + 1));
+  return neighbors;
+}
+
+function generateSafePath(gridCols, gridRows) {
+  const path = new Set();
+  let r = 0;
+  let c = 0;
+  path.add(0);
+
+  while (r < gridRows - 1 || c < gridCols - 1) {
+    const canRight = c < gridCols - 1;
+    const canDown = r < gridRows - 1;
+    if (canRight && canDown) {
+      if (Math.random() < 0.5) c += 1;
+      else r += 1;
+    } else if (canRight) {
+      c += 1;
+    } else {
+      r += 1;
+    }
+    path.add(r * gridCols + c);
+  }
+
+  return path;
+}
+
+function hasValidPath(tileList, gridCols, gridRows, start, goal) {
+  const queue = [start];
+  const visited = new Set([start]);
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (current === goal) return true;
+
+    for (const next of getNeighbors(current, gridCols, gridRows)) {
+      if (!visited.has(next) && tileList[next].kind !== "trap") {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+
+  return false;
+}
+
+function assignSafeAndTrapTiles(tileList, gridCols, gridRows, start, goal) {
+  const guaranteedPath = generateSafePath(gridCols, gridRows);
+  const candidates = [];
+
+  for (let i = 0; i < tileList.length; i++) {
+    tileList[i].kind = "safe";
+    if (i !== start && i !== goal && !guaranteedPath.has(i)) {
+      candidates.push(i);
+    }
+  }
+
+  const targetTraps = Math.max(2, Math.floor(candidates.length * 0.45));
+  const shuffledCandidates = shuffle(candidates);
+
+  for (let i = 0; i < targetTraps && i < shuffledCandidates.length; i++) {
+    const idx = shuffledCandidates[i];
+    tileList[idx].kind = "trap";
+    if (!hasValidPath(tileList, gridCols, gridRows, start, goal)) {
+      tileList[idx].kind = "safe";
+    }
+  }
+}
+
 function initGame() {
   stopTimer();
   flippedTiles = [];
@@ -443,6 +521,7 @@ function initGame() {
 
   tiles = deck.map((symbol) => ({
     symbol,
+    kind: "safe",
     flipped: false,
     matched: false,
     x: 0,
@@ -452,6 +531,7 @@ function initGame() {
   startIndex = 0;
   destIndex = tiles.length - 1;
   playerIndex = startIndex;
+  assignSafeAndTrapTiles(tiles, cols, rows, startIndex, destIndex);
 
   updateStats();
   resizeCanvas();
